@@ -27,7 +27,7 @@ with the uplink it actually left through, even on one-armed routers and with mwa
   buy again) or monthly. It shows what is left, the pace, and when it runs out at that pace. "I bought
   more" starts a new bundle; "Correct it" matches the count to what the carrier says.
 - **Connections**: every open connection with its device, server name, service, uplink and speed.
-- **History**: any range, per uplink or per device, in 10-minute, daily or monthly bars, with the
+- **History**: any range, per uplink or per device, in 10-minute, half-hour, daily or monthly bars, with the
   services and sites behind it, exportable as CSV.
 - **Tunnels**: a WireGuard tunnel's transport (and programs that relay it, such as engarde) is recognised
   and kept apart, so tunnelled traffic is not counted twice and you can see what a tunnel costs on the
@@ -42,7 +42,7 @@ are put back together). A kernel filter passes only those packets to the daemon;
 reaches it. Answers already in AdGuard Home's query log are read at start.
 
 A connection's service comes from, first to last: your own rules (by domain, IPv4 address range or port;
-"Name it" on the Activity page adds them), the built-in list (about 65 services: YouTube, Netflix, Steam,
+"Name it" on the Activity page adds them), the built-in list (about 60 services: YouTube, Netflix, Steam,
 WhatsApp, Windows Update, the anti-cheats...), the optional `wanscope-data` lists, its site's name, a port
 that says what it is (DNS, mail, SSH...), and last who owns the server's address ("Amazon.com network").
 
@@ -65,7 +65,8 @@ Services can be blocked too, on one device or on every device (**Block** on the 
 device means every device). It is IP blocking: an nftables set per blocked service holds the IPv4 addresses
 its connections use and the DNS answers that name it, and traffic to them is dropped; nothing is filtered in
 DNS. An address stays blocked until 6 hours after it was last seen. Big services share servers (CDNs), so
-whatever else uses the same addresses stops too.
+whatever else uses the same addresses stops too. The **Blocked** page lists every blocked service, where it
+is blocked, how many addresses it holds and what was dropped, with **Unblock**.
 
 ## Alerts
 

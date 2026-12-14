@@ -1,4 +1,5 @@
 /scripts/deploy.local.ps1
+/AGENTS.local.md
 /dist/
 /bin/
 *.exe
