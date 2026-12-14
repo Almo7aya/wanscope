@@ -284,6 +284,9 @@ go test ./internal/names/                               # the only tests; `go te
 - **Releases:** `v0.1.0-r1`, `v0.2.0-r1` and `v0.2.1-r1` are from 2026-11-21. **`v0.2.2-r1`** (2026-12-14) is the latest.
   - `v0.2.2-r1` has 74 assets. Its CI run lost one package job: the OpenWrt 25.12 x86-64 SDK snapshot failed its own checksum while downloading, before anything of ours was built. So `wanscope-0.2.2-r1_x86_64.apk` is missing.
   - `gh run rerun 49341879022 --failed -R Almo7aya/wanscope` would build it and re-run the release job, which uploads to the same release. That needs the owner's OK (rule 7).
+  - A re-run on 2026-12-14 (attempt 2) failed the same way: OpenWrt's `25.12-SNAPSHOT` x86-64 SDK file didn't match their own `sha256sums`. That points to a sync problem in their snapshot.
+    - The release job re-uploaded the same 74 files, and the digests the router installed are unchanged.
+    - The router (aarch64) isn't affected.
   - Earlier: the very first CI run failed because the LuCI job's SDK build needed a daemon binary. It was fixed in `fa2ca86`.
 - **The owner's router** runs the packaged 0.2.2-r1: `wanscope`, `luci-app-wanscope` and `wanscope-data` through opkg.
   - It was updated on 2026-12-14 with Settings' updater (`update` + `update_start`), with SHA-256 checks against the release.
