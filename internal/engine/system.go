@@ -49,7 +49,7 @@ func (e *Engine) refreshTunnels() {
 		return
 	}
 	ends := map[netip.AddrPort]string{}
-	procs := map[string]string{}
+	relays := map[netip.AddrPort]string{}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 3 {
@@ -61,16 +61,30 @@ func (e *Engine) refreshTunnels() {
 		}
 		ep = netip.AddrPortFrom(ep.Addr().Unmap(), ep.Port())
 		if ep.Addr().IsLoopback() {
-			if p := e.procs.Lookup(17, ep); p != "" {
-				procs[p] = f[0]
-			}
+			relays[ep] = f[0]
 			continue
 		}
 		ends[ep] = f[0]
 	}
 	e.mu.Lock()
-	e.tunEnds, e.tunProcs = ends, procs
+	e.tunEnds, e.tunRelays = ends, relays
 	e.mu.Unlock()
+}
+
+// relayOf names the tunnel a process relays: the one whose loopback endpoint
+// that same process listens on. Matching the process rather than the
+// program's name keeps two relays of one program apart (an engarde client
+// per tunnel); the owner is looked up when asked, so a restarted relay (a
+// new process) is recognised at once. A process relaying several tunnels is
+// given the first by name. Called with e.mu held.
+func (e *Engine) relayOf(pid int) string {
+	t := ""
+	for ep, tun := range e.tunRelays {
+		if (t == "" || tun < t) && e.procs.Lookup(17, ep).PID == pid {
+			t = tun
+		}
+	}
+	return t
 }
 
 // adguardLog finds a running AdGuard Home's query log.

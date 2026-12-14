@@ -31,7 +31,8 @@ with the uplink it actually left through, even on one-armed routers and with mwa
   services and sites behind it, exportable as CSV.
 - **Tunnels**: a WireGuard tunnel's transport (and programs that relay it, such as engarde) is recognised
   and kept apart, so tunnelled traffic is not counted twice and you can see what a tunnel costs on the
-  uplinks under it.
+  uplinks under it. A relay belongs to the tunnel whose endpoint it listens on, process by process, so two
+  engarde clients for two tunnels are told apart.
 - **The router itself**: its own traffic, split by program.
 
 ## Names for traffic

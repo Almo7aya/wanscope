@@ -82,7 +82,7 @@ type Engine struct {
 	polled      bool
 	viewerUntil atomic.Int64              // a page asked for live data: read conntrack every second
 	tunEnds     map[netip.AddrPort]string // WireGuard peer endpoint -> interface
-	tunProcs    map[string]string         // program relaying a tunnel -> interface
+	tunRelays   map[netip.AddrPort]string // loopback endpoint a relay (engarde...) listens on -> interface
 
 	policy  *Policy
 	alerts  *Alerts
@@ -531,11 +531,12 @@ func (e *Engine) place(fs *FlowState, f *flows.Flow, topo *Topology) {
 		fs.Dev, fs.UpIsOrig, fs.Local, fs.Remote = "ip:"+src.String(), true, f.Src, f.Dst
 	}
 	if fs.Dev == RouterKey {
-		fs.Proc = e.procs.Lookup(f.Proto, fs.Local)
+		o := e.procs.Lookup(f.Proto, fs.Local)
+		fs.Proc = o.Name
 		if t, ok := e.tunEnds[fs.Remote]; ok {
 			fs.Tunnel = t
-		} else if t, ok := e.tunProcs[fs.Proc]; ok && fs.Proc != "" && !fs.LocalOnly {
-			fs.Tunnel = t
+		} else if o.PID != 0 && !fs.LocalOnly {
+			fs.Tunnel = e.relayOf(o.PID)
 		}
 	}
 	if !fs.LocalOnly {

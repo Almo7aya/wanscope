@@ -19,52 +19,59 @@ type sockKey struct {
 	local netip.AddrPort
 }
 
+// Owner is the process holding a socket. Two processes of one program (two
+// engarde clients, say) share a Name but not a PID.
+type Owner struct {
+	PID  int
+	Name string // the program (comm)
+}
+
 type Resolver struct {
 	mu       sync.Mutex
-	byLocal  map[sockKey]string // exact local address
-	byPort   map[sockKey]string // any-address listeners/binds (address unspecified)
+	byLocal  map[sockKey]Owner // exact local address
+	byPort   map[sockKey]Owner // any-address listeners/binds (address unspecified)
 	lastScan time.Time
 	misses   map[sockKey]time.Time
 }
 
 func NewResolver() *Resolver {
-	return &Resolver{byLocal: map[sockKey]string{}, byPort: map[sockKey]string{}, misses: map[sockKey]time.Time{}}
+	return &Resolver{byLocal: map[sockKey]Owner{}, byPort: map[sockKey]Owner{}, misses: map[sockKey]time.Time{}}
 }
 
-// Lookup returns the program owning the router's end of a connection, or "".
-// Unknown sockets trigger a rescan at most every few seconds.
-func (r *Resolver) Lookup(proto uint8, local netip.AddrPort) string {
+// Lookup returns the process owning the router's end of a connection, or the
+// zero Owner. Unknown sockets trigger a rescan at most every few seconds.
+func (r *Resolver) Lookup(proto uint8, local netip.AddrPort) Owner {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if p := r.find(proto, local); p != "" {
-		return p
+	if o, ok := r.find(proto, local); ok {
+		return o
 	}
 	k := sockKey{proto, local}
 	if t, ok := r.misses[k]; ok && time.Since(t) < 30*time.Second {
-		return ""
+		return Owner{}
 	}
 	if time.Since(r.lastScan) < 3*time.Second {
 		r.misses[k] = time.Now()
-		return ""
+		return Owner{}
 	}
 	r.scan()
-	if p := r.find(proto, local); p != "" {
-		return p
+	if o, ok := r.find(proto, local); ok {
+		return o
 	}
 	r.misses[k] = time.Now()
-	return ""
+	return Owner{}
 }
 
-func (r *Resolver) find(proto uint8, local netip.AddrPort) string {
-	if p, ok := r.byLocal[sockKey{proto, local}]; ok {
-		return p
+func (r *Resolver) find(proto uint8, local netip.AddrPort) (Owner, bool) {
+	if o, ok := r.byLocal[sockKey{proto, local}]; ok {
+		return o, true
 	}
 	for _, any := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
-		if p, ok := r.byPort[sockKey{proto, netip.AddrPortFrom(any, local.Port())}]; ok {
-			return p
+		if o, ok := r.byPort[sockKey{proto, netip.AddrPortFrom(any, local.Port())}]; ok {
+			return o, true
 		}
 	}
-	return ""
+	return Owner{}, false
 }
 
 func (r *Resolver) scan() {
@@ -79,7 +86,7 @@ func (r *Resolver) scan() {
 	}{{"/proc/net/tcp", 6}, {"/proc/net/tcp6", 6}, {"/proc/net/udp", 17}, {"/proc/net/udp6", 17}} {
 		readSockets(t.file, t.proto, inodes)
 	}
-	owners := map[string]string{}
+	owners := map[string]Owner{}
 	procs, _ := os.ReadDir("/proc")
 	for _, p := range procs {
 		pid := p.Name()
@@ -90,7 +97,7 @@ func (r *Resolver) scan() {
 		if err != nil {
 			continue
 		}
-		name := ""
+		var o Owner
 		for _, fd := range fds {
 			link, err := os.Readlink("/proc/" + pid + "/fd/" + fd.Name())
 			if err != nil || !strings.HasPrefix(link, "socket:[") {
@@ -100,23 +107,24 @@ func (r *Resolver) scan() {
 			if _, ok := inodes[ino]; !ok {
 				continue
 			}
-			if name == "" {
-				name = comm(pid)
+			if o.PID == 0 {
+				o.PID, _ = strconv.Atoi(pid)
+				o.Name = comm(pid)
 			}
-			owners[ino] = name
+			owners[ino] = o
 		}
 	}
-	byLocal := map[sockKey]string{}
-	byPort := map[sockKey]string{}
+	byLocal := map[sockKey]Owner{}
+	byPort := map[sockKey]Owner{}
 	for ino, k := range inodes {
-		name, ok := owners[ino]
+		o, ok := owners[ino]
 		if !ok {
 			continue
 		}
 		if k.local.Addr().IsUnspecified() {
-			byPort[k] = name
+			byPort[k] = o
 		} else {
-			byLocal[k] = name
+			byLocal[k] = o
 		}
 	}
 	r.byLocal, r.byPort = byLocal, byPort
