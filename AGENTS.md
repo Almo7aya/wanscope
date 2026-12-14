@@ -280,24 +280,26 @@ go test ./internal/names/                               # the only tests; `go te
 
 ## Current state (2026-12-14)
 
-- **The repo:**
-  - `main` equals `origin/main` at `15395e9` ("Updates: download in the daemon and check SHA-256"). The tree was clean before these handover files.
-  - The local clone has no tags fetched; `git ls-remote origin` shows them.
-- **Releases:** `v0.1.0-r1`, `v0.2.0-r1` and `v0.2.1-r1`, all from 2026-11-21. `v0.2.1-r1` is the latest.
-  - The last three CI runs passed.
-  - The very first run failed: the LuCI job's SDK build needed a daemon binary. It was fixed in `fa2ca86`.
-- **The owner's router** runs the packaged 0.2.1-r1: `wanscope`, `luci-app-wanscope` and `wanscope-data` through opkg.
-  - The service is enabled and running.
-  - The daily release check works; the last one was on 2026-12-14 and found nothing newer.
-  - Automatic install is off.
+- **The repo:** `main` equals `origin/main`. The release commit is `b272533` ("Packaging: keep the history across a firmware upgrade").
+- **Releases:** `v0.1.0-r1`, `v0.2.0-r1` and `v0.2.1-r1` are from 2026-11-21. **`v0.2.2-r1`** (2026-12-14) is the latest.
+  - `v0.2.2-r1` has 74 assets. Its CI run lost one package job: the OpenWrt 25.12 x86-64 SDK snapshot failed its own checksum while downloading, before anything of ours was built. So `wanscope-0.2.2-r1_x86_64.apk` is missing.
+  - `gh run rerun 49341879022 --failed -R Almo7aya/wanscope` would build it and re-run the release job, which uploads to the same release. That needs the owner's OK (rule 7).
+  - Earlier: the very first CI run failed because the LuCI job's SDK build needed a daemon binary. It was fixed in `fa2ca86`.
+- **The owner's router** runs the packaged 0.2.2-r1: `wanscope`, `luci-app-wanscope` and `wanscope-data` through opkg.
+  - It was updated on 2026-12-14 with Settings' updater (`update` + `update_start`), with SHA-256 checks against the release.
+  - The history came through intact.
+  - Both relay tunnels now show their own transport.
+  - The service is enabled and running. Automatic install is off.
   - No limits, schedules, quotas or blocks are set, so wanscope is passive there.
   - Details are in `AGENTS.local.md`.
-- **No code has changed since 2026-11-21.** Work then, newest first:
-  - updates from GitHub releases, with SHA-256 checks;
-  - CI packaging and releases;
-  - the Activity and Blocked pages, service blocking by IP, "Name it";
-  - the data package;
-  - the pace and run-out date for data plans.
+- **Work, newest first:**
+  - 0.2.2 (2026-12-14): a relay is matched to its tunnel by process, not by program name; the sysupgrade keep list.
+  - Up to 0.2.1 (2026-11-21):
+    - updates from GitHub releases, with SHA-256 checks;
+    - CI packaging and releases;
+    - the Activity and Blocked pages, service blocking by IP, "Name it";
+    - the data package;
+    - the pace and run-out date for data plans.
 
 ### Open items
 
