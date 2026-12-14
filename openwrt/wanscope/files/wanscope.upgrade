@@ -1,0 +1,8 @@
+# wanscope's history in the default data_dir, kept across a sysupgrade. The
+# data package's lists come back with the package; update.json is fetched again.
+/usr/share/wanscope/min/
+/usr/share/wanscope/hour/
+/usr/share/wanscope/day/
+/usr/share/wanscope/devices.json
+/usr/share/wanscope/alerts.json
+/usr/share/wanscope/purchases.json

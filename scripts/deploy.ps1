@@ -32,6 +32,7 @@ if (-not $UIOnly) {
 	if ($LASTEXITCODE -ne 0) { throw "build failed" }
 	Copy-Item "$root\openwrt\wanscope\files\wanscope.init" "$stage\wanscope.init"
 	Copy-Item "$root\openwrt\wanscope\files\wanscope.config" "$stage\wanscope.config"
+	Copy-Item "$root\openwrt\wanscope\files\wanscope.upgrade" "$stage\wanscope.upgrade"
 	# the data package's lists, when made here (go run ./cmd/wanscope-data ... openwrt/wanscope-data/data/...)
 	$data = "$root\openwrt\wanscope-data\data"
 	if ((Test-Path "$data\services.txt") -and (Test-Path "$data\owners.bin.gz")) {
@@ -45,7 +46,7 @@ if (-not $DaemonOnly) {
 }
 
 # LF line endings for everything the router runs
-Get-ChildItem $stage -Include *.init, *.config -Recurse | ForEach-Object {
+Get-ChildItem $stage -Include *.init, *.config, *.upgrade -Recurse | ForEach-Object {
 	[IO.File]::WriteAllText($_.FullName, ((Get-Content $_.FullName -Raw) -replace "`r", ""))
 }
 
@@ -61,6 +62,7 @@ if [ -f wanscope ]; then
 	install_bin wanscope /usr/bin/wanscope
 	install_bin wanscope.init /etc/init.d/wanscope
 	[ -f /etc/config/wanscope ] || cp wanscope.config /etc/config/wanscope
+	mkdir -p /lib/upgrade/keep.d && cp wanscope.upgrade /lib/upgrade/keep.d/wanscope
 	/etc/init.d/wanscope enable
 	/etc/init.d/wanscope start
 fi

@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wanscope
-PKG_VERSION:=0.2.1
+PKG_VERSION:=0.2.2
 PKG_RELEASE:=1
 
 PKG_LICENSE:=Apache-2.0
@@ -46,10 +46,11 @@ define Build/Compile
 endef
 
 define Package/wanscope/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/init.d $(1)/etc/config $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) $(WANSCOPE_BINARY) $(1)/usr/bin/wanscope
 	$(INSTALL_BIN) ./files/wanscope.init $(1)/etc/init.d/wanscope
 	$(INSTALL_CONF) ./files/wanscope.config $(1)/etc/config/wanscope
+	$(INSTALL_DATA) ./files/wanscope.upgrade $(1)/lib/upgrade/keep.d/wanscope
 endef
 
 define Package/wanscope/prerm

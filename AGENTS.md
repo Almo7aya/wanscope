@@ -91,7 +91,7 @@ go test ./internal/names/                               # the only tests; `go te
   - **What it does:**
     - builds with version `<PKG_VERSION>-dev`;
     - copies the files with `scp -O`;
-    - installs `/usr/bin/wanscope` and the init script;
+    - installs `/usr/bin/wanscope`, the init script and the sysupgrade keep list;
     - keeps an existing `/etc/config/wanscope`;
     - copies the LuCI files into `/www` and `/usr/share`;
     - clears LuCI's caches and reloads rpcd.
@@ -163,7 +163,7 @@ go test ./internal/names/                               # the only tests; `go te
 | `names` | Names for traffic. `frame.go` holds the kernel BPF filter (only DNS answers, TLS ClientHellos on 443 and QUIC long headers reach user space). `sniff_linux.go` reads AF_PACKET per LAN device. `quic.go` decrypts Initial packets and reassembles Chrome's shuffled CRYPTO frames. `parse.go` parses DNS and TLS. `cache.go` maps client+address to a name and can seed from AdGuard Home's query log. `services.go` holds the built-in list (by domain, plus a few CIDRs) and `Site()`. `data.go` reads the data package. |
 | `store` | History at four resolutions (seconds in memory, minutes, hours, days). Append-only `*.wsb` files of frames: `K` adds a dictionary string, `B` is a bucket. Buckets with the same start are summed when read. |
 | `sys` | `/proc/net/dev`, addresses and neighbours over rtnetlink, dnsmasq leases and static names, the time zone. |
-| `procs` | Which program on the router owns a socket (from `/proc/net/*` and `/proc/<pid>/fd`), by program name (`comm`). |
+| `procs` | Which process on the router owns a socket (from `/proc/net/*` and `/proc/<pid>/fd`): its pid and program name (`comm`). |
 | `ubus` | The ubus wire protocol: publishes the `wanscope` object and calls `network.interface dump`. |
 | `uci` | Reads UCI files; writes through `uci batch`, which ends with a commit. |
 
@@ -174,7 +174,7 @@ go test ./internal/names/                               # the only tests; `go te
 | The tick | `engine.go`. Every second it reads link counters (minus Ethernet overhead) and polls conntrack: every second while a page asked in the last 15 s, otherwise every `idle_interval`. `place()` decides device, direction and uplink. `name()` and `label()` decide the service. Then it stores everything. |
 | Interfaces | `topology.go`: netifd's dump plus the firewall zones (`lan` → LAN; masq or `wan` → uplink) plus mwan3's marks. Tunnel protocols get the kind `tunnel`. |
 | Devices | `devices.go` (registry in `devices.json`, keyed by MAC or `ip:<addr>`; the router is `router`), `discover.go` (NetBIOS and unicast mDNS names, LAN only) |
-| Tunnels and the router's own traffic | `system.go`: `refreshTunnels` reads `wg show all endpoints` and maps a WireGuard peer endpoint, or the program relaying a loopback endpoint (engarde), to its tunnel. The same file checks `nf_conntrack_acct` and flow offloading, and finds AdGuard Home's log. |
+| Tunnels and the router's own traffic | `system.go`: `refreshTunnels` reads `wg show all endpoints` every 30 s. A WireGuard peer endpoint maps a connection to its tunnel. A loopback endpoint means a relay (engarde): `relayOf` gives a connection the tunnel whose endpoint *the same process* (pid) listens on, so two clients of one program stay apart. The owner is looked up when a connection is placed, so a restarted relay is recognised at once. The same file checks `nf_conntrack_acct` and flow offloading, and finds AdGuard Home's log. |
 | ubus API | `api.go`: the method table (`ubusObject`), read methods, `set_device`, `set_wan`, `set_guest`, `forget`. Write handlers are wrapped in `soft()`, so LuCI sees `{ok:false,error}` instead of a dropped reply. |
 | Config | `config.go`: UCI parsing, defaults, schedule and quota syntax |
 | Data plans | `plans.go`: plan windows, the 7-day pace and run-out date, `topup` ("I bought more", `purchases.json`), `calibrate` ("Correct it" → `adjust_mb`) |
@@ -198,6 +198,7 @@ go test ./internal/names/                               # the only tests; `go te
 | Path | What |
 |---|---|
 | `openwrt/wanscope/Makefile` | Packages the prebuilt binary from `prebuilt/wanscope`, which CI puts there. A local SDK build can pass `WANSCOPE_BINARY=`. Depends on `kmod-nf-conntrack-netlink`. Its prerm deletes the nft table. |
+| `openwrt/wanscope/files/wanscope.upgrade` | Installed as `/lib/upgrade/keep.d/wanscope`: the history in the default `data_dir` (`min/`, `hour/`, `day/`, `devices.json`, `alerts.json`, `purchases.json`) survives a sysupgrade that keeps settings. The data package's lists and `update.json` are left out on purpose: the lists come back with the package, and `update.json` holds assets for one package format. |
 | `openwrt/wanscope/files/wanscope.init` | procd service: `START=95`, respawn, a reload trigger on the config (a reload is stop + start). Stopping deletes `inet wanscope`. |
 | `openwrt/wanscope/files/wanscope.config` | The default config, a conffile: existing routers keep theirs. A new option therefore needs a default in `config.go` and can't rely on this file. |
 | `openwrt/wanscope-data/` | `PKGARCH:=all`. `data/` is generated and git-ignored. Its postinst calls `ubus call wanscope reload`. |
@@ -209,6 +210,7 @@ go test ./internal/names/                               # the only tests; `go te
 | Path | What |
 |---|---|
 | `/usr/bin/wanscope`, `/etc/init.d/wanscope` | The daemon and its service |
+| `/lib/upgrade/keep.d/wanscope` | The sysupgrade keep list for the history (since 0.2.2) |
 | `/etc/config/wanscope` | Settings, plans, devices, rules, blocks, and the Telegram token (rule 3) |
 | `/usr/share/wanscope/` | The default `data_dir`: `min/YYYYMMDD.wsb`, `hour/YYYYMM.wsb`, `day/YYYY.wsb`, `devices.json`, `alerts.json`, `purchases.json`, `update.json`. The data package's `services.txt` and `owners.bin.gz` always go here (`names.DataDir`), even when `data_dir` is moved. |
 | `/tmp/wanscope-update.json`, `/tmp/wanscope-update.sh`, `/tmp/wanscope-update.d/` | A running or finished update |
@@ -299,16 +301,22 @@ go test ./internal/names/                               # the only tests; `go te
 
 ### Open items
 
-1. **Two tunnels relayed by one program are mixed up.** This was found by reading the code and is not confirmed on a page.
-   - `refreshTunnels` (`internal/engine/system.go`) maps a relaying program's *name* to one tunnel.
-   - With two engarde clients (both `engarde-client`), every engarde transport flow is labelled with whichever tunnel came last.
-   - The owner's router runs two engarde clients (see `AGENTS.local.md`).
-   - A fix would key the relay by process (pid, or its loopback socket) instead of by `comm`. Not started.
-2. **The owner's plan counts look high against the carrier's.** One plan carries a correction of about −70 GB, and at each top-up the counted use was above the bundle. The numbers are in `AGENTS.local.md`.
-   - Nobody has checked whether wanscope over-counts on those links or the carrier leaves some traffic out.
-   - Anything that needs WAN-side tests needs the owner's OK (rule 4).
-3. **Tests are thin.** Only `internal/names` has tests (owner table, pcap replay). The engine, store and policy have none. Add tests only if the owner wants them.
-4. **The history is not in any sysupgrade keep list.** The config survives a sysupgrade (it's a conffile); the data dir doesn't. Whether to add it on the owner's router is the owner's call (see `AGENTS.local.md`). A package-wide keep file would be wrong: a year of history in a busy home can run to hundreds of MB.
+1. **The owner's plan counts look high against the carrier's.** One plan carries a correction of about −70 GB, and at each top-up the counted use was above the bundle. Investigated read-only on 2026-12-14; the numbers are in `AGENTS.local.md`.
+   - **Ruled out on wanscope's side:**
+     - double counting: on every uplink and every day, the link counters equal the sum of the connections placed on that uplink (devices plus tunnel transport) to within 0.5 %;
+     - tunnel plus transport: plans count only their uplinks' link counters (`i:`), never a tunnel interface. The relay mix-up fixed in 0.2.2 only changed which tunnel the transport was labelled with;
+     - link overhead: the Ethernet header is subtracted, and GRO makes the count read slightly low, not high.
+   - **Seen:** the history shows a carrier cut-off on one plan, where the link went one-way: transmit went on and nothing came back until "I bought more". The carrier stopped the bundle when wanscope had counted about an eighth more than its size. The ratio isn't the same from bundle to bundle. So the carrier leaves some traffic out (free hours, zero-rated apps or a bonus) or the bundle is bigger than stated. It isn't a constant overhead or a GB/GiB mix-up.
+   - **The other plan** shows no cut-off at all since its last top-up, at well past its size. That fits bundles stacking at the carrier: "I bought more" was pressed when wanscope said the bundle was used up, and what the carrier still had was carried over. "Correct it" then absorbed that into the −70 GB offset.
+   - **Proposed, not built:**
+     - record the count at the start of a cut-off when "I bought more" follows it, as the carrier's true end of that bundle;
+     - learn a per-plan ratio from those cut-offs (and from "Correct it"), and use it for what is left, the pace and the run-out date. Today's fixed `adjust_mb` offset drifts as the bundle goes on;
+     - let "I bought more" take the carrier's total left after buying, for carriers that stack bundles;
+     - ask the owner about the bundle terms first. Anything that needs WAN-side tests needs the owner's OK (rule 4).
+2. **Tests are thin.** Only `internal/names` has tests (owner table, pcap replay). The engine, store and policy have none. Add tests only if the owner wants them.
+3. **The sysupgrade keep list (0.2.2) has limits.** It covers the history in the default `data_dir` only.
+   - The backup is built in RAM, and a year of a busy home's history can run to a few hundred MB. The README says so.
+   - A `data_dir` moved elsewhere needs `/etc/sysupgrade.conf`, unless it is on a USB disk.
 
 ## When unsure
 

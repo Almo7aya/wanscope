@@ -87,6 +87,13 @@ message is its last argument), and kept in a log on the Alerts page.
 Files are append-only; a power cut loses at most the minute in progress. A busy home writes about
 0.5-1 MB a day. On routers with little flash, point `data_dir` at a USB disk.
 
+A firmware upgrade that keeps the settings also keeps the history in the default `data_dir`, with the
+devices, alerts and plan top-ups: the package lists them in `/lib/upgrade/keep.d/wanscope`. They are in
+the settings backup (System → Backup) too. The backup is built in memory, so a year of a busy home's
+history, a few hundred MB, needs the RAM for it. A `data_dir` moved elsewhere is not listed: a USB disk
+survives the upgrade anyway; for another place on the router's own storage, add it to
+`/etc/sysupgrade.conf`.
+
 ## Updates
 
 Once a day wanscope asks GitHub whether a new release is out (one small API call; turn it off with
